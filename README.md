@@ -2,6 +2,56 @@
 
 毎月・四半期・半期・年次などの定例タスクの漏れ防止と、マニュアル添付による実施ミス防止を目的としたタスク管理Webアプリです。
 
+## 🌐 デプロイ方法（Vercel推奨）
+
+### 1. GitHubリポジトリの作成
+
+```bash
+# GitHubで新しいリポジトリを作成し、プッシュ
+git remote add origin https://github.com/YOUR_USERNAME/task-manager.git
+git push -u origin main
+```
+
+### 2. Vercelでプロジェクト作成
+
+1. [Vercel](https://vercel.com) にログイン
+2. 「New Project」→ GitHubリポジトリを選択
+3. 「Deploy」をクリック
+
+### 3. Vercel Postgres の設定
+
+1. Vercel Dashboard → 「Storage」タブ
+2. 「Create Database」→「Postgres」を選択
+3. データベース名を入力して作成
+4. プロジェクトと接続（Connect to Project）
+5. 環境変数が自動設定される
+
+### 4. Vercel Blob の設定
+
+1. Vercel Dashboard → 「Storage」タブ
+2. 「Create Database」→「Blob」を選択
+3. プロジェクトと接続
+4. `BLOB_READ_WRITE_TOKEN` が自動設定される
+
+### 5. データベースマイグレーション
+
+```bash
+# Vercel CLIをインストール
+npm i -g vercel
+
+# 環境変数を取得
+vercel env pull .env.local
+
+# マイグレーション実行
+npx prisma migrate deploy
+```
+
+### 6. 再デプロイ
+
+Vercel Dashboard で「Redeploy」をクリック
+
+---
+
 ## 主な機能
 
 ### テンプレート機能
@@ -31,54 +81,34 @@
 
 - **フレームワーク**: Next.js 16 (App Router) + TypeScript
 - **スタイリング**: Tailwind CSS
-- **データベース**: SQLite + Prisma
+- **データベース**: Vercel Postgres (本番) / SQLite (ローカル)
+- **ファイルストレージ**: Vercel Blob
 - **テスト**: Jest
 
-## 動作環境
+## ローカル開発
 
-- Node.js 18以上
-- Mac / Windows 11 両対応
-
-## セットアップ手順
-
-### 1. リポジトリのクローン
+### セットアップ
 
 ```bash
-git clone <repository-url>
-cd webapp
-```
-
-### 2. 依存関係のインストール
-
-```bash
+# 依存関係インストール
 npm install
-```
 
-### 3. 環境変数の設定
+# SQLite用スキーマに切り替え（ローカル開発時）
+cp prisma/schema.sqlite.prisma prisma/schema.prisma
 
-`.env` ファイルが既に存在しますが、必要に応じて編集してください。
+# DBマイグレーション
+npx prisma migrate dev
 
-```env
-DATABASE_URL="file:./dev.db"
-```
-
-### 4. データベースの初期化
-
-```bash
-# マイグレーションの実行
-npm run db:migrate
-
-# または既存のDBをリセットする場合
-npm run db:reset
-```
-
-### 5. 開発サーバーの起動
-
-```bash
+# 開発サーバー起動
 npm run dev
 ```
 
 ブラウザで http://localhost:3000 を開きます。
+
+### 注意事項
+
+ローカル開発でファイルアップロードを使用する場合は、`BLOB_READ_WRITE_TOKEN` が必要です。
+Vercel Blobのトークンを取得するか、ローカル用にファイルシステムを使用する実装に切り替えてください。
 
 ## 使い方
 
@@ -155,17 +185,8 @@ npm start
 # テスト実行
 npm test
 
-# テスト（watchモード）
-npm run test:watch
-
-# Lint
-npm run lint
-
 # DBマイグレーション
 npm run db:migrate
-
-# DBリセット
-npm run db:reset
 
 # Prisma Studio（DBブラウザ）
 npm run db:studio
@@ -176,36 +197,28 @@ npm run db:studio
 ```
 webapp/
 ├── prisma/
-│   ├── schema.prisma      # Prismaスキーマ
-│   └── migrations/        # マイグレーションファイル
+│   ├── schema.prisma        # PostgreSQL用スキーマ（本番）
+│   └── schema.sqlite.prisma # SQLite用スキーマ（ローカル）
 ├── src/
 │   ├── app/
-│   │   ├── api/           # APIルート
-│   │   │   ├── templates/ # テンプレートAPI
-│   │   │   ├── tasks/     # タスクAPI
-│   │   │   └── attachments/ # 添付ファイルAPI
-│   │   ├── templates/     # テンプレート画面
-│   │   ├── tasks/         # タスク画面
-│   │   └── page.tsx       # ダッシュボード
-│   ├── components/        # 共通コンポーネント
-│   ├── lib/               # ユーティリティ
-│   │   ├── prisma.ts      # Prismaクライアント
-│   │   ├── business-days.ts # 営業日計算
-│   │   └── file-utils.ts  # ファイル操作
-│   ├── types/             # 型定義
-│   └── __tests__/         # テスト
-├── uploads/               # アップロードファイル保存先
+│   │   ├── api/             # REST API
+│   │   ├── templates/       # テンプレート画面
+│   │   ├── tasks/           # タスク画面
+│   │   └── page.tsx         # ダッシュボード
+│   ├── components/          # 共通コンポーネント
+│   ├── lib/                 # ユーティリティ
+│   └── __tests__/           # テスト
+├── .env.example             # 環境変数サンプル
 └── package.json
 ```
 
-## セキュリティ対策
+## 環境変数
 
-- **ファイルアップロード**
-  - 拡張子・MIMEタイプの検証
-  - ファイルサイズ制限（20MB）
-  - ファイル名のランダム化
-  - パストラバーサル対策
-  - ファイル取得はattachmentId経由のみ
+| 変数名 | 説明 | 必須 |
+|--------|------|------|
+| `DATABASE_URL` | PostgreSQL接続URL | ✅ |
+| `DIRECT_URL` | PostgreSQL直接接続URL | ✅ |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blobトークン | ✅（ファイルアップロード時） |
 
 ## 動作確認チェックリスト
 
@@ -222,12 +235,8 @@ webapp/
 ### 添付ファイル機能
 - [ ] ファイルのアップロード（PDF）
 - [ ] ファイルのアップロード（画像）
-- [ ] ファイルのアップロード（テキスト）
-- [ ] ファイルのアップロード（Office文書）
 - [ ] PDFのプレビュー
 - [ ] 画像のプレビュー
-- [ ] テキストのプレビュー
-- [ ] Office文書の「プレビュー不可」表示
 - [ ] ファイルのダウンロード
 - [ ] ファイルの削除
 
@@ -235,31 +244,12 @@ webapp/
 - [ ] 当月タスクの生成
 - [ ] 指定月タスクの生成
 - [ ] 重複タスクの生成防止
-- [ ] 繰り返し間隔に基づくタスク生成
-- [ ] ステータス変更（未着手→進行中→完了）
-- [ ] ステータス変更（完了→未着手に戻す）
-- [ ] タスク一覧のフィルタリング
-- [ ] タスク一覧のソート
+- [ ] ステータス変更
 
 ### ダッシュボード
 - [ ] 期限超過タスクの強調表示
 - [ ] 本日期限タスクの強調表示
-- [ ] 期限間近タスクの強調表示
 - [ ] 月選択の切り替え
-- [ ] 統計情報の表示
-
-### クロスOS確認
-- [ ] Macでの動作確認
-- [ ] Windows 11での動作確認
-
-## 非MVP機能（将来の拡張案）
-
-- メール/Slack通知によるリマインド
-- 祝日対応（日本の祝日カレンダー統合）
-- タスクのコメント機能
-- 複数ユーザー対応
-- タスクの検索機能
-- ダッシュボードのカスタマイズ
 
 ## ライセンス
 

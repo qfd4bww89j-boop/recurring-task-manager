@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { writeFile, mkdir, unlink } from 'fs/promises'
-import { existsSync } from 'fs'
+import { put, del } from '@vercel/blob'
 import { prisma } from '@/lib/prisma'
 import {
-  UPLOAD_DIR,
-  generateStoredName,
+  MAX_FILE_SIZE,
   sanitizeFileName,
-  validateFile,
-  getSafeFilePath,
+  isAllowedExtension,
+  isAllowedMimeType,
+  isAllowedFileSize,
 } from '@/lib/file-utils'
 
 type Params = Promise<{ id: string }>
@@ -49,7 +48,7 @@ export async function GET(
   }
 }
 
-// テンプレートに添付ファイルをアップロード
+// テンプレートに添付ファイルをアップロード（Vercel Blob）
 export async function POST(
   request: NextRequest,
   { params }: { params: Params }
@@ -81,32 +80,39 @@ export async function POST(
 
     // ファイル検証
     const sanitizedName = sanitizeFileName(file.name)
-    const validation = validateFile(sanitizedName, file.type, file.size)
-    if (!validation.valid) {
+    
+    if (!isAllowedExtension(sanitizedName)) {
       return NextResponse.json(
-        { success: false, error: validation.error },
+        { success: false, error: '許可されていないファイル形式です' },
         { status: 400 }
       )
     }
 
-    // アップロードディレクトリの作成
-    if (!existsSync(UPLOAD_DIR)) {
-      await mkdir(UPLOAD_DIR, { recursive: true })
+    if (!isAllowedMimeType(file.type)) {
+      return NextResponse.json(
+        { success: false, error: '許可されていないファイル形式です' },
+        { status: 400 }
+      )
     }
 
-    // ファイル保存
-    const storedName = generateStoredName(sanitizedName)
-    const storedPath = getSafeFilePath(storedName)
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-    await writeFile(storedPath, buffer)
+    if (!isAllowedFileSize(file.size)) {
+      return NextResponse.json(
+        { success: false, error: `ファイルサイズは${MAX_FILE_SIZE / 1024 / 1024}MB以下にしてください` },
+        { status: 400 }
+      )
+    }
+
+    // Vercel Blobにアップロード
+    const blob = await put(sanitizedName, file, {
+      access: 'public',
+      addRandomSuffix: true,
+    })
 
     // DBに登録
     const attachment = await prisma.attachment.create({
       data: {
         originalName: sanitizedName,
-        storedName,
-        storedPath,
+        blobUrl: blob.url,
         mimeType: file.type,
         size: file.size,
       },
@@ -186,10 +192,11 @@ export async function DELETE(
       })
 
       if (otherRelations === 0) {
-        // ファイル削除
-        const filePath = getSafeFilePath(templateAttachment.attachment.storedName)
-        if (existsSync(filePath)) {
-          await unlink(filePath)
+        // Vercel Blobから削除
+        try {
+          await del(templateAttachment.attachment.blobUrl)
+        } catch (delError) {
+          console.error('Failed to delete blob:', delError)
         }
 
         // DB削除

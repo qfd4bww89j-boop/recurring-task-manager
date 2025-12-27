@@ -6,8 +6,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // テンプレート（定期タスクの雛形）
@@ -60,12 +61,11 @@ model Task {
   @@unique([templateId, targetYearMonth])
 }
 
-// 添付ファイル
+// 添付ファイル（Vercel Blob Storage使用）
 model Attachment {
   id            String   @id @default(cuid())
   originalName  String
-  storedName    String   @unique
-  storedPath    String
+  blobUrl       String   // Vercel Blob URL
   mimeType      String
   size          Int
   createdAt     DateTime @default(now())

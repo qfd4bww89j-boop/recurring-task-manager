@@ -1,8 +1,4 @@
 import path from 'path'
-import { randomBytes } from 'crypto'
-
-// アップロードディレクトリ（プロジェクトルートからの相対パス）
-export const UPLOAD_DIR = path.join(process.cwd(), 'uploads')
 
 // 最大ファイルサイズ（20MB）
 export const MAX_FILE_SIZE = 20 * 1024 * 1024
@@ -41,16 +37,6 @@ export const ALLOWED_EXTENSIONS = [
   '.xls',
   '.xlsx',
 ] as const
-
-/**
- * ランダムなファイル名を生成
- */
-export function generateStoredName(originalName: string): string {
-  const ext = path.extname(originalName).toLowerCase()
-  const randomPart = randomBytes(16).toString('hex')
-  const timestamp = Date.now()
-  return `${timestamp}_${randomPart}${ext}`
-}
 
 /**
  * ファイル名のサニタイズ（パストラバーサル対策）
@@ -115,20 +101,4 @@ export function validateFile(
   }
 
   return { valid: true }
-}
-
-/**
- * 安全なファイルパスを構築（パストラバーサル対策）
- */
-export function getSafeFilePath(storedName: string): string {
-  const sanitized = sanitizeFileName(storedName)
-  const fullPath = path.join(UPLOAD_DIR, sanitized)
-  
-  // パストラバーサル対策：UPLOADDIRの外に出ないことを確認
-  const resolved = path.resolve(fullPath)
-  if (!resolved.startsWith(path.resolve(UPLOAD_DIR))) {
-    throw new Error('Invalid file path')
-  }
-  
-  return resolved
 }

@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { readFile, unlink } from 'fs/promises'
-import { existsSync } from 'fs'
+import { del } from '@vercel/blob'
 import { prisma } from '@/lib/prisma'
-import { getSafeFilePath } from '@/lib/file-utils'
 
 type Params = Promise<{ id: string }>
 
@@ -27,33 +25,38 @@ export async function GET(
       )
     }
 
-    // ファイル内容を返す場合
+    // ファイル内容を返す場合（Vercel Blobからプロキシ）
     if (action === 'download' || action === 'preview') {
-      const filePath = getSafeFilePath(attachment.storedName)
+      try {
+        const response = await fetch(attachment.blobUrl)
+        if (!response.ok) {
+          return NextResponse.json(
+            { success: false, error: 'ファイルの取得に失敗しました' },
+            { status: 404 }
+          )
+        }
 
-      if (!existsSync(filePath)) {
+        const blob = await response.blob()
+
+        const headers: Record<string, string> = {
+          'Content-Type': attachment.mimeType,
+          'Content-Length': attachment.size.toString(),
+        }
+
+        if (action === 'download') {
+          headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`
+        } else {
+          headers['Content-Disposition'] = `inline; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`
+        }
+
+        return new NextResponse(blob, { headers })
+      } catch (fetchError) {
+        console.error('Failed to fetch blob:', fetchError)
         return NextResponse.json(
-          { success: false, error: 'ファイルが見つかりません' },
-          { status: 404 }
+          { success: false, error: 'ファイルの取得に失敗しました' },
+          { status: 500 }
         )
       }
-
-      const fileBuffer = await readFile(filePath)
-
-      const headers: Record<string, string> = {
-        'Content-Type': attachment.mimeType,
-        'Content-Length': attachment.size.toString(),
-      }
-
-      if (action === 'download') {
-        // ダウンロード用：attachment として返す
-        headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`
-      } else {
-        // プレビュー用：inline として返す
-        headers['Content-Disposition'] = `inline; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`
-      }
-
-      return new NextResponse(fileBuffer, { headers })
     }
 
     // ファイル情報のみを返す
@@ -86,10 +89,12 @@ export async function DELETE(
       )
     }
 
-    // ファイルを削除
-    const filePath = getSafeFilePath(attachment.storedName)
-    if (existsSync(filePath)) {
-      await unlink(filePath)
+    // Vercel Blobから削除
+    try {
+      await del(attachment.blobUrl)
+    } catch (delError) {
+      console.error('Failed to delete blob:', delError)
+      // Blob削除に失敗してもDBからは削除する
     }
 
     // DBから削除（関連するTemplateAttachmentも自動削除される）
