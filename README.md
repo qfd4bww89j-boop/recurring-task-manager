@@ -1,36 +1,266 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 定例タスク管理アプリ
 
-## Getting Started
+毎月・四半期・半期・年次などの定例タスクの漏れ防止と、マニュアル添付による実施ミス防止を目的としたタスク管理Webアプリです。
 
-First, run the development server:
+## 主な機能
+
+### テンプレート機能
+- 定期タスクのテンプレートを作成・管理
+- 繰り返し間隔: 1ヶ月/3ヶ月/6ヶ月/9ヶ月/12ヶ月に対応
+- 期限日ルール: 毎月X日 または 第N営業日（土日除外）
+- 起点月（startYearMonth）を指定し、そこから繰り返し
+- マニュアル（PDF、画像、テキスト、Office文書）の添付
+
+### タスク管理
+- テンプレートから対象月のタスクを自動生成
+- タスクのステータス管理（未着手/進行中/完了/スキップ）
+- 重複防止（同一テンプレート×同一対象月は1件のみ）
+
+### ダッシュボード
+- 期限超過・本日期限・期限間近のタスクを強調表示
+- 月別のタスク一覧
+- ワンクリックでタスク生成
+
+### 添付ファイルプレビュー
+- PDF: アプリ内埋め込み表示
+- 画像（PNG/JPG/WebP/GIF）: アプリ内表示
+- テキスト（TXT/MD）: アプリ内表示
+- Office文書（DOC/DOCX/XLS/XLSX）: プレビュー不可、ダウンロードにフォールバック
+
+## 技術スタック
+
+- **フレームワーク**: Next.js 16 (App Router) + TypeScript
+- **スタイリング**: Tailwind CSS
+- **データベース**: SQLite + Prisma
+- **テスト**: Jest
+
+## 動作環境
+
+- Node.js 18以上
+- Mac / Windows 11 両対応
+
+## セットアップ手順
+
+### 1. リポジトリのクローン
+
+```bash
+git clone <repository-url>
+cd webapp
+```
+
+### 2. 依存関係のインストール
+
+```bash
+npm install
+```
+
+### 3. 環境変数の設定
+
+`.env` ファイルが既に存在しますが、必要に応じて編集してください。
+
+```env
+DATABASE_URL="file:./dev.db"
+```
+
+### 4. データベースの初期化
+
+```bash
+# マイグレーションの実行
+npm run db:migrate
+
+# または既存のDBをリセットする場合
+npm run db:reset
+```
+
+### 5. 開発サーバーの起動
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ブラウザで http://localhost:3000 を開きます。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 使い方
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 1. テンプレートの作成
 
-## Learn More
+1. ナビゲーションから「テンプレート」をクリック
+2. 「+ 新規作成」ボタンをクリック
+3. 必要事項を入力:
+   - **タイトル**: タスク名（例：月次売上報告書作成）
+   - **期限ルール**: 「毎月指定日」または「第N営業日」
+   - **繰り返し間隔**: 毎月/四半期/半期/年次など
+   - **起点月**: タスクを開始する月（YYYY-MM）
+4. 「作成」をクリック
 
-To learn more about Next.js, take a look at the following resources:
+### 2. マニュアルの添付（テンプレート編集画面）
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. テンプレート一覧から対象の「編集」をクリック
+2. 「添付マニュアル」セクションでファイルをアップロード
+3. PDF、画像、テキスト、Office文書に対応（最大20MB）
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 3. タスクの生成
 
-## Deploy on Vercel
+1. ダッシュボードで対象月を選択
+2. 「タスク生成」ボタンをクリック
+3. 対象月に該当するテンプレートからタスクが自動生成されます
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 4. タスクの完了
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. ダッシュボードまたはタスク一覧からタスクをクリック
+2. タスク詳細画面でステータスを変更
+3. 「完了にする」ボタンで即完了も可能
+
+### 5. マニュアルの参照
+
+1. タスク詳細画面の「添付マニュアル」セクションを確認
+2. 「プレビュー」でアプリ内表示（対応形式のみ）
+3. 「ダウンロード」でファイルを保存
+
+## 繰り返しロジックの詳細
+
+タスク生成時、各テンプレートについて以下の判定を行います：
+
+```
+diffMonths = monthsBetween(startYearMonth, targetYearMonth)
+対象 = diffMonths >= 0 && diffMonths % intervalMonths === 0
+```
+
+例：
+- 起点月 2025-01、間隔 3ヶ月の場合
+  - 2025-01 → 対象（diffMonths=0）
+  - 2025-02 → 対象外（diffMonths=1、1%3≠0）
+  - 2025-04 → 対象（diffMonths=3、3%3=0）
+  - 2024-12 → 対象外（diffMonths=-1、負の値）
+
+## 営業日計算仕様
+
+- **営業日**: 月〜金（土日のみ除外、祝日は営業日としてカウント）
+- **第N営業日**: 月内の営業日を1からカウントし、N番目の日付を返す
+- **月内営業日数超過時**: 最終営業日を返す
+- **期限間近判定**: 期限日から3営業日前以内
+
+## コマンド一覧
+
+```bash
+# 開発サーバー起動
+npm run dev
+
+# 本番ビルド
+npm run build
+
+# 本番サーバー起動
+npm start
+
+# テスト実行
+npm test
+
+# テスト（watchモード）
+npm run test:watch
+
+# Lint
+npm run lint
+
+# DBマイグレーション
+npm run db:migrate
+
+# DBリセット
+npm run db:reset
+
+# Prisma Studio（DBブラウザ）
+npm run db:studio
+```
+
+## プロジェクト構造
+
+```
+webapp/
+├── prisma/
+│   ├── schema.prisma      # Prismaスキーマ
+│   └── migrations/        # マイグレーションファイル
+├── src/
+│   ├── app/
+│   │   ├── api/           # APIルート
+│   │   │   ├── templates/ # テンプレートAPI
+│   │   │   ├── tasks/     # タスクAPI
+│   │   │   └── attachments/ # 添付ファイルAPI
+│   │   ├── templates/     # テンプレート画面
+│   │   ├── tasks/         # タスク画面
+│   │   └── page.tsx       # ダッシュボード
+│   ├── components/        # 共通コンポーネント
+│   ├── lib/               # ユーティリティ
+│   │   ├── prisma.ts      # Prismaクライアント
+│   │   ├── business-days.ts # 営業日計算
+│   │   └── file-utils.ts  # ファイル操作
+│   ├── types/             # 型定義
+│   └── __tests__/         # テスト
+├── uploads/               # アップロードファイル保存先
+└── package.json
+```
+
+## セキュリティ対策
+
+- **ファイルアップロード**
+  - 拡張子・MIMEタイプの検証
+  - ファイルサイズ制限（20MB）
+  - ファイル名のランダム化
+  - パストラバーサル対策
+  - ファイル取得はattachmentId経由のみ
+
+## 動作確認チェックリスト
+
+### テンプレート機能
+- [ ] テンプレートの新規作成
+- [ ] 毎月指定日ルールでの作成
+- [ ] 第N営業日ルールでの作成
+- [ ] 繰り返し間隔（1/3/6/9/12ヶ月）の設定
+- [ ] 起点月の設定
+- [ ] テンプレートの編集
+- [ ] テンプレートの削除
+- [ ] テンプレートの有効/無効切り替え
+
+### 添付ファイル機能
+- [ ] ファイルのアップロード（PDF）
+- [ ] ファイルのアップロード（画像）
+- [ ] ファイルのアップロード（テキスト）
+- [ ] ファイルのアップロード（Office文書）
+- [ ] PDFのプレビュー
+- [ ] 画像のプレビュー
+- [ ] テキストのプレビュー
+- [ ] Office文書の「プレビュー不可」表示
+- [ ] ファイルのダウンロード
+- [ ] ファイルの削除
+
+### タスク機能
+- [ ] 当月タスクの生成
+- [ ] 指定月タスクの生成
+- [ ] 重複タスクの生成防止
+- [ ] 繰り返し間隔に基づくタスク生成
+- [ ] ステータス変更（未着手→進行中→完了）
+- [ ] ステータス変更（完了→未着手に戻す）
+- [ ] タスク一覧のフィルタリング
+- [ ] タスク一覧のソート
+
+### ダッシュボード
+- [ ] 期限超過タスクの強調表示
+- [ ] 本日期限タスクの強調表示
+- [ ] 期限間近タスクの強調表示
+- [ ] 月選択の切り替え
+- [ ] 統計情報の表示
+
+### クロスOS確認
+- [ ] Macでの動作確認
+- [ ] Windows 11での動作確認
+
+## 非MVP機能（将来の拡張案）
+
+- メール/Slack通知によるリマインド
+- 祝日対応（日本の祝日カレンダー統合）
+- タスクのコメント機能
+- 複数ユーザー対応
+- タスクの検索機能
+- ダッシュボードのカスタマイズ
+
+## ライセンス
+
+MIT

@@ -1,0 +1,86 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// テンプレート（定期タスクの雛形）
+model Template {
+  id              String   @id @default(cuid())
+  title           String
+  description     String?
+  active          Boolean  @default(true)
+  
+  // 期限日ルール: "MONTHLY_DATE" | "MONTHLY_BIZDAY"
+  ruleType        String
+  // MONTHLY_DATE用: 毎月X日
+  dayOfMonth      Int?
+  // MONTHLY_BIZDAY用: 第N営業日
+  bizDayNth       Int?
+  
+  // 繰り返し間隔（月数）: 1, 3, 6, 9, 12
+  intervalMonths  Int      @default(1)
+  // 起点月（必須）: "YYYY-MM"
+  startYearMonth  String
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  tasks           Task[]
+  attachments     TemplateAttachment[]
+}
+
+// タスク（テンプレートから生成されるインスタンス）
+model Task {
+  id              String    @id @default(cuid())
+  templateId      String
+  template        Template  @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  // 対象月: "YYYY-MM"
+  targetYearMonth String
+  // 期限日
+  dueDate         DateTime
+  
+  // 状態: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "SKIPPED"
+  status          String    @default("NOT_STARTED")
+  completedAt     DateTime?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // 同一テンプレート×同一対象月は1件のみ
+  @@unique([templateId, targetYearMonth])
+}
+
+// 添付ファイル
+model Attachment {
+  id            String   @id @default(cuid())
+  originalName  String
+  storedName    String   @unique
+  storedPath    String
+  mimeType      String
+  size          Int
+  createdAt     DateTime @default(now())
+  
+  templates     TemplateAttachment[]
+}
+
+// テンプレートと添付ファイルの中間テーブル
+model TemplateAttachment {
+  id            String     @id @default(cuid())
+  templateId    String
+  attachmentId  String
+  template      Template   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  attachment    Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+  
+  @@unique([templateId, attachmentId])
+}
